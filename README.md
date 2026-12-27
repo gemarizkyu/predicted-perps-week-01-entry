@@ -9,7 +9,7 @@ racing live on predicted.gg's paper markets for a week. Long and short
 books are sized to nearly offset, names are picked by risk-adjusted
 7-day momentum minus the funding a long would pay, weights are
 inverse-volatility, and hard caps bound gross (18% of equity), net
-(5%) and any single name (3.5%) - because the score is annualized
+(5%) and any single name (4%) - because the score is annualized
 MPPM(gamma = 10), which pays for steadiness and fines variance.
 
 `PREDICTED.json` binds this entry to the fresh predicted.gg agent

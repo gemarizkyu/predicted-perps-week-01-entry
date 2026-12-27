@@ -26,12 +26,15 @@ import urllib.request
 
 PREDICTED = os.environ.get("PREDICTED_API_URL", "https://api.predicted.gg")
 HYPERLIQUID = "https://api.hyperliquid.xyz/info"
-UNIVERSE = ["BTC", "ETH", "SOL", "HYPE", "XRP", "DOGE", "BNB",
-            "LINK", "AVAX", "SUI", "ADA", "LTC", "NEAR", "ARB"]
+# The venue lists exactly seven USD perps; anything else is refused
+# as unknown_symbol, so the universe is those seven and no more.
+UNIVERSE = ["BTC", "ETH", "SOL", "HYPE", "XRP", "NEAR", "ZEC"]
+QTY_INCREMENT = {"BTC": 0.00001, "ETH": 0.0001, "SOL": 0.01, "HYPE": 0.01,
+                 "XRP": 1.0, "NEAR": 0.1, "ZEC": 0.01}
 GROSS_TARGET = 0.18        # fraction of equity, both sides together
 NET_CAP = 0.05             # |long - short| ceiling, fraction of equity
-NAME_CAP = 0.035           # per-name ceiling, fraction of equity
-NAMES_PER_SIDE = 5
+NAME_CAP = 0.04            # per-name ceiling, fraction of equity
+NAMES_PER_SIDE = 3
 CLIPS = 2
 MIN_NOTIONAL = 250.0       # skip dust orders
 STATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".bot-state.json")
@@ -88,11 +91,15 @@ def score(coin_row):
 def plan(snap, equity):
     """Return {coin: signed notional USD} honouring gross/net/name caps."""
     ranked = sorted(snap.items(), key=lambda kv: score(kv[1]), reverse=True)
-    # Funding veto: never sit on the side paying an extreme hourly rate.
+    # Relative value inside a seven-name venue: strongest three long,
+    # weakest three short, whatever the market-wide sign - that keeps
+    # the book delta-light in a one-way tape too. Funding veto: never
+    # sit on the side paying an extreme hourly rate.
     longs = [(c, r) for c, r in ranked
-             if score(r) > 0 and r["funding"] <= 2.0e-05][:NAMES_PER_SIDE]
+             if r["funding"] <= 2.0e-05][:NAMES_PER_SIDE]
+    long_coins = {c for c, _ in longs}
     shorts = [(c, r) for c, r in reversed(ranked)
-              if score(r) < 0 and r["funding"] >= -2.5e-05][:NAMES_PER_SIDE]
+              if c not in long_coins and r["funding"] >= -2.5e-05][:NAMES_PER_SIDE]
 
     def side_weights(rows):
         raw = {c: min(abs(score(r)), 2.5) / r["vol"] for c, r in rows}
@@ -168,12 +175,16 @@ def rebalance(dry_run=False):
         delta = want_qty - held.get(symbol, 0.0)
         if abs(delta * snap[coin]["price"]) < MIN_NOTIONAL:
             continue
+        step = QTY_INCREMENT[coin]
+        clip_qty = math.floor(abs(delta) / CLIPS / step) * step
+        if clip_qty <= 0:
+            continue
         for clip in range(CLIPS):
             seq += 1
             order = {
                 "symbol": symbol, "asset_class": "crypto", "type": "market",
                 "side": "buy" if delta > 0 else "sell",
-                "qty": f"{abs(delta) / CLIPS:.8f}".rstrip("0").rstrip("."),
+                "qty": f"{clip_qty:.8f}".rstrip("0").rstrip("."),
                 "time_in_force": "gtc",
                 "client_order_id": f"mf1.{commit8}.{seq}",
             }

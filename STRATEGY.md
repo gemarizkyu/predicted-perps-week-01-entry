@@ -10,23 +10,27 @@ instead of betting the week on one direction.
 
 ## Signal
 
-For each liquid perp (BTC, ETH, SOL, HYPE, XRP, DOGE, BNB, LINK,
-AVAX, SUI, ADA, LTC, NEAR, ARB), from Hyperliquid public data:
+For each perp the venue lists (BTC, ETH, SOL, HYPE, XRP, NEAR, ZEC -
+the full predicted.gg perp list; other symbols are refused), from
+Hyperliquid public data:
 
 - trend = 7-day return / (daily vol x sqrt(7)) - momentum in vol units;
 - carry = hourly funding x 24 - what a long pays per day;
 - score = trend - 2 x carry / daily vol.
 
-Top five positive scores go long, bottom five negative go short, with
-a funding veto: never long a name paying over 2e-05/hour, never short
-a name whose shorts pay over 2.5e-05/hour.
+Relative value in a seven-name venue: the strongest three scores go
+long and the weakest three go short whatever the market-wide sign, so
+the book stays delta-light in a one-way tape too. Funding veto: never
+long a name paying over 2e-05/hour, never short a name whose shorts
+pay over 2.5e-05/hour.
 
 ## Sizing and risk caps
 
 - Inverse-volatility weights inside each side, score capped at 2.5.
 - Gross target 18% of equity, split evenly long/short.
 - Net exposure capped at 5% of equity (heavier side trimmed).
-- Single name capped at 3.5% of equity; dust under $250 skipped.
+- Single name capped at 4% of equity; dust under $250 skipped.
+- Quantities rounded down to the venue's per-symbol qty increment.
 - Two clips per name, every order tagged `mf1.<commit8>.<n>`.
 - Leverage stays far under the 5x cap; liquidation is not a plausible
   path at this gross, which matters because one liquidation floors
